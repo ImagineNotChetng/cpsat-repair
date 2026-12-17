@@ -1,3 +1,7 @@
+from time import monotonic
+
+import pytest
+
 from cpsr.prompts import extract_code
 from cpsr.sandbox import run_program
 
@@ -7,9 +11,19 @@ def test_ok_and_numpy_free_json():
     assert r.status == "ok" and r.output == {"x": 2}
 
 
-def test_timeout_is_enforced():
-    r = run_program("def solve(i):\n    while True:\n        pass", {}, timeout=1.5)
-    assert r.status == "timeout" and r.seconds < 5
+@pytest.mark.parametrize("work", [
+    "time.sleep(10)",
+    "end = time.monotonic() + 10\n    while time.monotonic() < end:\n        pass",
+], ids=["sleeping", "cpu-bound"])
+def test_timeout_is_enforced(work):
+    code = f"import time\ndef solve(i):\n    {work}\n    return {{}}"
+    started = monotonic()
+    r = run_program(code, {}, timeout=1.5)
+    elapsed = monotonic() - started
+
+    assert r.status == "timeout"
+    assert r.seconds < 5
+    assert elapsed < 5
 
 
 def test_errors_are_reported_without_runner_frames():
